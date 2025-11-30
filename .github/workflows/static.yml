@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Fortnite Server Status</title>
+<script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-gray-50 font-sans p-6">
+
+<div class="max-w-4xl mx-auto" id="app">
+
+  <header class="mb-6">
+    <h1 class="text-3xl font-bold">Fortnite Server Status</h1>
+  </header>
+
+  <div class="bg-white p-4 rounded-2xl shadow-sm mb-6">
+    <div class="flex items-center justify-between">
+      <div>
+        <h2 class="text-xl font-semibold">Current Status</h2>
+        <p class="text-sm text-gray-500" id="status-time"></p>
+      </div>
+      <div id="status-indicator" class="px-4 py-2 rounded-full font-medium">LOADING</div>
+    </div>
+  </div>
+
+  <div class="bg-white p-4 rounded-2xl shadow-sm mb-6">
+    <div class="flex justify-between items-center mb-2">
+      <h3 class="text-lg font-semibold">All Services</h3>
+      <button id="toggle-services" class="text-blue-600 text-sm underline">Show All</button>
+    </div>
+    <div id="services-list" class="space-y-2 hidden"></div>
+  </div>
+
+  <div class="bg-white p-4 rounded-2xl shadow-sm mb-6">
+    <h3 class="text-xl font-semibold mb-3">Upcoming Events / Timers</h3>
+    <div id="timers-list"></div>
+  </div>
+
+  <div class="bg-white p-4 rounded-2xl shadow-sm mb-6">
+    <h3 class="text-xl font-semibold mb-3">Articles</h3>
+    <div id="articles-list"></div>
+  </div>
+
+  <div id="admin-panel" class="hidden mt-6 bg-white p-4 rounded-2xl shadow-sm">
+    <h3 class="text-xl font-semibold mb-3">Admin Panel</h3>
+
+    <form id="add-article-form" class="space-y-2 mb-4">
+      <input type="text" id="article-title" placeholder="Title" class="w-full border px-2 py-1 rounded-lg">
+      <textarea id="article-body" placeholder="Body" class="w-full border px-2 py-1 rounded-lg"></textarea>
+      <input type="text" id="article-image" placeholder="Image URL" class="w-full border px-2 py-1 rounded-lg">
+      <input type="text" id="article-video" placeholder="YouTube Embed URL" class="w-full border px-2 py-1 rounded-lg">
+      <button type="submit" class="w-full px-3 py-1 bg-green-600 text-white rounded-lg text-sm">Publish</button>
+    </form>
+
+    <form id="add-timer-form" class="space-y-2 mb-4">
+      <input type="text" id="timer-name" placeholder="Event Name" class="w-full border px-2 py-1 rounded-lg">
+      <input type="datetime-local" id="timer-time" class="w-full border px-2 py-1 rounded-lg">
+      <button type="submit" class="w-full px-3 py-1 bg-blue-600 text-white rounded-lg text-sm">Add Timer</button>
+    </form>
+
+    <button id="logout-admin" class="w-full px-3 py-1 bg-gray-300 rounded-lg text-sm">Logout</button>
+  </div>
+
+  <div id="login-panel" class="mt-6 w-48 bg-white p-4 rounded-xl shadow-sm">
+    <input type="password" id="admin-pass" placeholder="Admin password" class="w-full border px-2 py-1 rounded-lg mb-2">
+    <button id="login-btn" class="w-full px-3 py-1 bg-blue-600 text-white rounded-lg text-sm">Login</button>
+  </div>
+
+</div>
+
+<script>
+// --- Memory using localStorage ---
+let articles = JSON.parse(localStorage.getItem('fn_articles') || '[]');
+let timers = JSON.parse(localStorage.getItem('fn_timers') || '[]');
+
+// --- Save to memory ---
+function saveData() {
+  localStorage.setItem('fn_articles', JSON.stringify(articles));
+  localStorage.setItem('fn_timers', JSON.stringify(timers));
+}
+
+// --- Countdown formatting ---
+function formatCountdown(time) {
+  const distance = new Date(time).getTime() - Date.now();
+  if (distance <= 0) return 'Expired';
+  const d = Math.floor(distance / (1000*60*60*24));
+  const h = Math.floor((distance % (1000*60*60*24)) / (1000*60*60));
+  const m = Math.floor((distance % (1000*60*60)) / (1000*60));
+  const s = Math.floor((distance % (1000*60)) / 1000);
+  return `${d}d ${h}h ${m}m ${s}s`;
+}
+
+// --- Render functions ---
+function renderStatus(status) {
+  const statusEl = document.getElementById('status-indicator');
+  const timeEl = document.getElementById('status-time');
+  statusEl.textContent = status.toUpperCase();
+  statusEl.className = `px-4 py-2 rounded-full font-medium ${status==='up'?'bg-green-100 text-green-800':'bg-red-100 text-red-800'}`;
+  timeEl.textContent = new Date().toLocaleString();
+}
+
+function renderServices(components) {
+  const list = document.getElementById('services-list');
+  list.innerHTML = '';
+  if (!components || components.length===0) { list.innerHTML='<p class="text-sm text-gray-500">No service data available.</p>'; return; }
+  components.forEach(c=>{
+    const div = document.createElement('div');
+    div.className='p-3 border rounded-lg flex justify-between';
+    div.innerHTML=`<div>${c.name}</div><div class="${c.status==='operational'?'text-green-700':c.status==='degraded_performance'||c.status==='partial_outage'?'text-yellow-700':'text-red-700'}">${c.status.replace(/_/g,' ').toUpperCase()}</div>`;
+    list.appendChild(div);
+  });
+}
+
+function renderTimers() {
+  const list = document.getElementById('timers-list');
+  list.innerHTML='';
+  if(timers.length===0){ list.textContent='No timers set.'; return;}
+  timers.forEach(t=>{
+    const div=document.createElement('div');
+    div.className='p-3 border rounded-lg flex justify-between';
+    div.innerHTML=`<div>${t.name} - ${formatCountdown(t.time)}</div>`;
+    list.appendChild(div);
+  });
+}
+
+function renderArticles() {
+  const list = document.getElementById('articles-list');
+  list.innerHTML='';
+  if(articles.length===0){ list.textContent='No articles yet.'; return;}
+  articles.forEach(a=>{
+    const div=document.createElement('div');
+    div.className='p-3 border rounded-lg mb-2';
+    div.innerHTML=`<h4 class="font-bold">${a.title}</h4>${a.image?`<img src="${a.image}" class="mt-2 rounded-lg">`:''}${a.video?`<iframe class="mt-2 w-full h-64" src="${a.video}" frameborder="0" allowfullscreen></iframe>`:''}<p class="text-sm text-gray-500">${a.body.slice(0,120)}${a.body.length>120?'…':''}</p>`;
+    list.appendChild(div);
+  });
+}
+
+// --- Fetch server status ---
+async function fetchStatus(){
+  try{
+    const res=await fetch('https://status.epicgames.com/api/v2/summary.json');
+    const data=await res.json();
+    const overall = data?.status?.indicator==='none'?'up':'down';
+    renderStatus(overall);
+    renderServices(data.components);
+  }catch{
+    renderStatus('down');
+  }
+}
+
+// --- Countdown interval ---
+setInterval(()=>{ renderTimers(); },1000);
+
+// --- Toggle services ---
+document.getElementById('toggle-services').addEventListener('click',()=>{
+  const list=document.getElementById('services-list');
+  list.classList.toggle('hidden');
+  document.getElementById('toggle-services').textContent=list.classList.contains('hidden')?'Show All':'Hide';
+});
+
+// --- Admin login ---
+document.getElementById('login-btn').addEventListener('click',()=>{
+  const pass=document.getElementById('admin-pass').value;
+  if(pass==='adminfnps'){
+    document.getElementById('admin-panel').classList.remove('hidden');
+    document.getElementById('login-panel').classList.add('hidden');
+  } else alert('Wrong password');
+});
+
+// --- Add article ---
+document.getElementById('add-article-form').addEventListener('submit',(e)=>{
+  e.preventDefault();
+  const title=document.getElementById('article-title').value;
+  const body=document.getElementById('article-body').value;
+  const image=document.getElementById('article-image').value;
+  const video=document.getElementById('article-video').value;
+  if(!title) return;
+  articles.unshift({id:Date.now(),title,body,image,video});
+  saveData();
+  renderArticles();
+  e.target.reset();
+});
+
+// --- Add timer ---
+document.getElementById('add-timer-form').addEventListener('submit',(e)=>{
+  e.preventDefault();
+  const name=document.getElementById('timer-name').value;
+  const time=document.getElementById('timer-time').value;
+  if(!name||!time) return;
+  timers.unshift({id:Date.now(),name,time:new Date(time).getTime()});
+  saveData();
+  renderTimers();
+  e.target.reset();
+});
+
+// --- Initial render ---
+fetchStatus();
+renderTimers();
+renderArticles();
+</script>
+
+</body>
+</html>
